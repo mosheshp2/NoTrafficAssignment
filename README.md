@@ -1,6 +1,7 @@
 # Polygon Manager
 
 A fullstack web application for managing polygons on an image canvas.
+solution by Moshe Shpitz
 
 ## Features
 
@@ -9,6 +10,10 @@ A fullstack web application for managing polygons on an image canvas.
 - List all saved polygons
 - Delete existing polygons
 - Persistent storage (as json file)
+
+## App screenshot
+
+![App Screenshot](/screenshots/app.png)
 
 ## Getting Started
 
@@ -59,6 +64,10 @@ DELETE /polygons/:id
 cd backend
 npm run test:e2e
 ```
+
+## test run success
+
+![tests screenshot](/screenshots/tests.png)
 
 ## Docker
 
