@@ -70,6 +70,11 @@ export const App = () => {
           <PolygonCanvas polygons={polygons} onPolygonComplete={handlePolygonComplete} />
         </div>
       </div>
+      {loading && (
+        <div className="loading-overlay">
+          <div className="spinner" />
+        </div>
+      )}
       {snackbar && <NotifySnack snackbar={snackbar} close={() => setSnackbar(undefined)} />}
     </div>
   );
