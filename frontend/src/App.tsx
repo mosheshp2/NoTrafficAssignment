@@ -1,29 +1,29 @@
 import { useState, useEffect } from "react";
-import { PolygonCanvas } from "./components/PolygonCanvas";
-import { PolygonList } from "./components/PolygonList";
+import { PolygonCanvas, PolygonList, NotifySnack } from "./components";
 import { Polygon, SnackbarState } from "./types";
-import { fetchPolygons, createPolygon, deletePolygon } from "./api";
-import { Snackbar, Alert } from "@mui/material";
+import { fetchPolygons, createPolygon, deletePolygon } from "./services/api";
 
-function App() {
+export const App = () => {
   const [polygons, setPolygons] = useState<Polygon[]>([]);
   const [loading, setLoading] = useState(false);
   const [snackbar, setSnackbar] = useState<SnackbarState | undefined>();
+
   useEffect(() => {
     loadPolygons();
   }, []);
 
+  const notifyMessage = (message: string, severity: "success" | "error", error?: any) => {
+    setSnackbar({ message, severity });
+    console.log("Notification:", message, error);
+  };
   const loadPolygons = async () => {
     setLoading(true);
     try {
       const data = await fetchPolygons();
+
       setPolygons(data);
     } catch (error) {
-      console.error("Error loading polygons:", error);
-      setSnackbar({
-        message: "Failed to load polygons",
-        severity: "error",
-      });
+      notifyMessage("Failed to load polygons", "error", error);
     } finally {
       setLoading(false);
     }
@@ -34,16 +34,10 @@ function App() {
     try {
       const newPolygon = await createPolygon(name, points);
       setPolygons([...polygons, newPolygon]);
-      setSnackbar({
-        message: "Polygon created successfully",
-        severity: "success",
-      });
+
+      notifyMessage("Polygon created successfully", "success");
     } catch (error) {
-      console.error("Error creating polygon:", error);
-      setSnackbar({
-        message: "Failed to create polygon",
-        severity: "error",
-      });
+      notifyMessage("Failed to create polygon", "error", error);
     } finally {
       setLoading(false);
     }
@@ -54,16 +48,10 @@ function App() {
     try {
       await deletePolygon(id);
       setPolygons(polygons.filter((p) => p.id !== id));
-      setSnackbar({
-        message: "Polygon deleted successfully",
-        severity: "success",
-      });
+
+      notifyMessage("Polygon deleted successfully", "success");
     } catch (error) {
-      console.error("Error deleting polygon:", error);
-      setSnackbar({
-        message: "Failed to delete polygon",
-        severity: "error",
-      });
+      notifyMessage("Failed to delete polygon", "error", error);
     } finally {
       setLoading(false);
     }
@@ -76,36 +64,13 @@ function App() {
       </h1>
       <div className="flex flex-row gap-2 h-full">
         <div className="w-[250px] flex-shrink-0">
-          <PolygonList
-            polygons={polygons}
-            onDelete={handleDelete}
-            loading={loading}
-          />
+          <PolygonList polygons={polygons} onDelete={handleDelete} loading={loading} />
         </div>
         <div className="flex-1 min-w-0">
-          <PolygonCanvas
-            polygons={polygons}
-            onPolygonComplete={handlePolygonComplete}
-          />
+          <PolygonCanvas polygons={polygons} onPolygonComplete={handlePolygonComplete} />
         </div>
       </div>
-      {snackbar && (
-        <Snackbar
-          autoHideDuration={4000}
-          onClose={() => setSnackbar(undefined)}
-          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-        >
-          <Alert
-            onClose={() => setSnackbar(undefined)}
-            severity={snackbar.severity}
-            variant="outlined"
-          >
-            {snackbar.message}
-          </Alert>
-        </Snackbar>
-      )}
+      {snackbar && <NotifySnack snackbar={snackbar} close={() => setSnackbar(undefined)} />}
     </div>
   );
-}
-
-export default App;
+};

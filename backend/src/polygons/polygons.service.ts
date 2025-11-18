@@ -66,6 +66,7 @@ export class PolygonsService {
   }
 
   private sleep(time: number = 5000): Promise<void> {
-    return Promise.resolve(); //new Promise((resolve) => setTimeout(resolve, time));
+    return new Promise((resolve) => setTimeout(resolve, time));
+    //Promise.resolve(); //
   }
 }

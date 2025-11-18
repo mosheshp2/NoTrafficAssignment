@@ -5,6 +5,8 @@ import { AppModule } from "./../src/app.module";
 import { promises as fs } from "fs";
 import { join } from "path";
 
+jest.setTimeout(20000);
+
 describe("PolygonsController (e2e)", () => {
   let app: INestApplication;
   const dataPath = join(process.cwd(), "polygons.json");

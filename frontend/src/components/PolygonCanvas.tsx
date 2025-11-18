@@ -1,40 +1,31 @@
 import { useState, useEffect, useRef } from "react";
 import { Polygon, Point } from "../types";
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Button,
-  IconButton,
-} from "@mui/material";
+import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, IconButton } from "@mui/material";
 import SaveIcon from "@mui/icons-material/Save";
-import CloseIcon from "@mui/icons-material/Close";
+
+import { drawCurrentPolygon, drawDynamicLine, drawPolygon, getFloatingButtonPosition } from "../services/canvas-draw.service";
+import { SaveDialog } from "./SaveDialog";
 
 interface PolygonCanvasProps {
   polygons: Polygon[];
   onPolygonComplete: (name: string, points: number[][]) => void;
 }
 
-export const PolygonCanvas = ({
-  polygons,
-  onPolygonComplete,
-}: PolygonCanvasProps) => {
+export const PolygonCanvas = ({ polygons, onPolygonComplete }: PolygonCanvasProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [currentPoints, setCurrentPoints] = useState<Point[]>([]);
   const [mousePosition, setMousePosition] = useState<Point | null>(null);
   const [imageLoaded, setImageLoaded] = useState(false);
-  const imageRef = useRef<HTMLImageElement | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [polygonName, setPolygonName] = useState("");
+  const imageRef = useRef<HTMLImageElement | undefined>();
+  const [isSaveDialogVisible, setIsSaveDialogVisible] = useState(false);
 
   const IMAGE_URL = "https://picsum.photos/1920/1080";
   const CANVAS_WIDTH = 1920;
   const CANVAS_HEIGHT = 1080;
+  const MIN_POLY_POINTS = 2;
 
   useEffect(() => {
-    loadImage();
+    loadBackgroundImage();
   }, []);
 
   useEffect(() => {
@@ -43,7 +34,7 @@ export const PolygonCanvas = ({
     }
   }, [polygons, currentPoints, mousePosition, imageLoaded]);
 
-  const loadImage = () => {
+  const loadBackgroundImage = () => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
@@ -64,78 +55,46 @@ export const PolygonCanvas = ({
     ctx.drawImage(imageRef.current, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     drawExistingPolygons(ctx);
-    drawCurrentPolygon(ctx);
-    drawDynamicLine(ctx);
+
+    if (currentPoints.length > 1) {
+      drawCurrentPolygon(ctx, currentPoints);
+    }
+
+    if (currentPoints.length > 0 && mousePosition) {
+      drawDynamicLine(ctx, currentPoints[currentPoints.length - 1], mousePosition);
+    }
   };
 
   const drawExistingPolygons = (ctx: CanvasRenderingContext2D) => {
     polygons.forEach((polygon) => {
-      if (polygon.points.length < 2) return;
-
-      ctx.beginPath();
-      ctx.moveTo(polygon.points[0][0], polygon.points[0][1]);
-
-      for (let i = 1; i < polygon.points.length; i++) {
-        ctx.lineTo(polygon.points[i][0], polygon.points[i][1]);
+      if (polygon.points.length >= MIN_POLY_POINTS) {
+        drawPolygon(
+          ctx,
+          polygon.points.map(([x, y]) => ({ x, y }))
+        );
       }
-
-      ctx.closePath();
-      ctx.strokeStyle = "#00ff00";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = "rgba(0, 255, 0, 0.2)";
-      ctx.fill();
     });
   };
 
-  const drawCurrentPolygon = (ctx: CanvasRenderingContext2D) => {
-    if (currentPoints.length === 0) return;
+  const getXYScaledToCanvas = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = CANVAS_WIDTH / rect.width;
+    const scaleY = CANVAS_HEIGHT / rect.height;
 
-    ctx.beginPath();
-    ctx.moveTo(currentPoints[0].x, currentPoints[0].y);
+    // round  the x,y to 1 digit after decimal
+    const xRounded = Math.round((clientX - rect.left) * scaleX * 10) / 10;
+    const yRounded = Math.round((clientY - rect.top) * scaleY * 10) / 10;
 
-    for (let i = 1; i < currentPoints.length; i++) {
-      ctx.lineTo(currentPoints[i].x, currentPoints[i].y);
-    }
-
-    ctx.strokeStyle = "#ff0000";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    currentPoints.forEach((point) => {
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
-      ctx.fillStyle = "#ff0000";
-      ctx.fill();
-    });
-  };
-
-  const drawDynamicLine = (ctx: CanvasRenderingContext2D) => {
-    if (currentPoints.length === 0 || !mousePosition) return;
-
-    const lastPoint = currentPoints[currentPoints.length - 1];
-    ctx.beginPath();
-    ctx.moveTo(lastPoint.x, lastPoint.y);
-    ctx.lineTo(mousePosition.x, mousePosition.y);
-    ctx.strokeStyle = "#ffff00";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    return { xRounded, yRounded };
   };
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = CANVAS_WIDTH / rect.width;
-    const scaleY = CANVAS_HEIGHT / rect.height;
+    const { xRounded, yRounded } = getXYScaledToCanvas(canvas, e.clientX, e.clientY);
 
-    const x = Math.round((e.clientX - rect.left) * scaleX * 10) / 10;
-    const y = Math.round((e.clientY - rect.top) * scaleY * 10) / 10;
-
-    setCurrentPoints([...currentPoints, { x, y }]);
+    setCurrentPoints([...currentPoints, { x: xRounded, y: yRounded }]);
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -144,14 +103,9 @@ export const PolygonCanvas = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = CANVAS_WIDTH / rect.width;
-    const scaleY = CANVAS_HEIGHT / rect.height;
+    const { xRounded, yRounded } = getXYScaledToCanvas(canvas, e.clientX, e.clientY);
 
-    const x = Math.round((e.clientX - rect.left) * scaleX * 10) / 10;
-    const y = Math.round((e.clientY - rect.top) * scaleY * 10) / 10;
-
-    setMousePosition({ x, y });
+    setMousePosition({ x: xRounded, y: yRounded });
   };
 
   const handleMouseLeave = () => {
@@ -159,40 +113,17 @@ export const PolygonCanvas = ({
   };
 
   const completePolygon = () => {
-    if (currentPoints.length > 1) {
-      setDialogOpen(true);
+    if (currentPoints.length >= MIN_POLY_POINTS) {
+      setIsSaveDialogVisible(true);
     }
   };
 
-  const handleSavePolygon = () => {
-    if (!polygonName.trim()) return;
-
+  const handleSavePolygon = (polygonName: string) => {
     const points = currentPoints.map((p) => [p.x, p.y]);
     onPolygonComplete(polygonName, points);
     setCurrentPoints([]);
     setMousePosition(null);
-    setDialogOpen(false);
-    setPolygonName("");
-  };
-
-  const handleCloseDialog = () => {
-    setDialogOpen(false);
-    setPolygonName("");
-  };
-
-  const getFloatingButtonPosition = () => {
-    if (currentPoints.length === 0) return null;
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = rect.width / CANVAS_WIDTH;
-    const scaleY = rect.height / CANVAS_HEIGHT;
-
-    const x = currentPoints[0].x * scaleX;
-    const y = currentPoints[0].y * scaleY;
-
-    return { x, y };
+    setIsSaveDialogVisible(false);
   };
 
   return (
@@ -206,79 +137,25 @@ export const PolygonCanvas = ({
         onMouseLeave={handleMouseLeave}
         className="w-full max-w-[1920px] h-auto border-2 border-gray-800 cursor-crosshair"
       />
-      {currentPoints.length >= 2 &&
-        (() => {
-          const position = getFloatingButtonPosition();
-          return position ? (
-            <IconButton
-              onClick={completePolygon}
-              sx={{
-                position: "absolute",
-                left: `${position.x}px`,
-                top: `${position.y - 50}px`,
-                backgroundColor: "primary.main",
-                color: "white",
-                "&:hover": {
-                  backgroundColor: "primary.dark",
-                },
-                boxShadow: 3,
-              }}
-            >
-              <SaveIcon />
-            </IconButton>
-          ) : null;
-        })()}
+      {currentPoints.length >= MIN_POLY_POINTS && (
+        <IconButton
+          onClick={completePolygon}
+          sx={{
+            position: "absolute",
+            backgroundColor: "primary.main",
+            color: "white",
+            "&:hover": {
+              backgroundColor: "primary.dark",
+            },
+            boxShadow: 3,
+            ...getFloatingButtonPosition(canvasRef.current!, currentPoints, CANVAS_WIDTH, CANVAS_HEIGHT),
+          }}
+        >
+          <SaveIcon />
+        </IconButton>
+      )}
 
-      <Dialog
-        open={dialogOpen}
-        onClose={handleCloseDialog}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>
-          Save Polygon
-          <IconButton
-            onClick={handleCloseDialog}
-            sx={{
-              position: "absolute",
-              right: 8,
-              top: 8,
-            }}
-          >
-            <CloseIcon />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            margin="dense"
-            label="Polygon Name"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={polygonName}
-            onChange={(e) => setPolygonName(e.target.value)}
-            onKeyUp={(e) => {
-              if (e.key === "Enter" && polygonName.trim()) {
-                handleSavePolygon();
-              }
-            }}
-            sx={{ mt: 2 }}
-          />
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={handleCloseDialog} variant="outlined">
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSavePolygon}
-            variant="contained"
-            disabled={!polygonName.trim()}
-          >
-            Save
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {isSaveDialogVisible && <SaveDialog close={() => setIsSaveDialogVisible(false)} savePolygon={handleSavePolygon} />}
     </div>
   );
 };
